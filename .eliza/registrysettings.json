@@ -1,0 +1,9 @@
+{
+  "defaultRegistry": "elizaos-plugins/registry",
+  "publishConfig": {
+    "registry": "elizaos-plugins/registry",
+    "username": "liqdlad-rgb",
+    "useNpm": false,
+    "platform": "node"
+  }
+}
