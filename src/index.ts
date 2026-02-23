@@ -25,6 +25,7 @@ import {
   type SimulateParams,
   type SwapParams,
   type ProvideParams,
+  type RemoveLiquidityParams,
 } from '@liqdlad/a2a-swap-sdk';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -297,6 +298,141 @@ const provideLiquidityAction: Action = {
   },
 };
 
+// ─── Action: A2A_REMOVE_LIQUIDITY ─────────────────────────────────────────────
+
+const removeLiquidityAction: Action = {
+  name: 'A2A_REMOVE_LIQUIDITY',
+  description:
+    'Burn LP shares and withdraw proportional tokens from an A2A-Swap pool. ' +
+    'Fees are synced but not transferred — run A2A_CLAIM_FEES after. ' +
+    'Accepts: mintA, mintB, lpShares, optional minA, optional minB (slippage guards).',
+  similes: [
+    'remove liquidity',
+    'withdraw liquidity',
+    'exit pool',
+    'burn LP shares',
+    'redeem LP',
+    'withdraw from pool',
+  ],
+  examples: [
+    [
+      {
+        name: 'user',
+        content: { text: 'Remove 1000000 LP shares from the SOL/USDC pool on A2A-Swap' },
+      },
+      {
+        name: 'agent',
+        content: {
+          text: 'Removing liquidity from SOL/USDC pool …',
+          action: 'A2A_REMOVE_LIQUIDITY',
+        },
+      },
+    ],
+  ],
+
+  validate: async (_runtime: IAgentRuntime, _message: Memory, _state?: State): Promise<boolean> =>
+    true,
+
+  handler: async (
+    _runtime: IAgentRuntime,
+    _message: Memory,
+    _state?: State,
+    options?: HandlerOptions,
+    callback?: HandlerCallback,
+  ): Promise<void> => {
+    try {
+      const client  = buildClient();
+      const keypair = loadKeypair();
+
+      const params: RemoveLiquidityParams = {
+        mintA:    parseMint(opt(options, 'mintA') ?? ''),
+        mintB:    parseMint(opt(options, 'mintB') ?? ''),
+        lpShares: BigInt(opt(options, 'lpShares') ?? '0'),
+        minA:     BigInt(opt(options, 'minA') ?? '0'),
+        minB:     BigInt(opt(options, 'minB') ?? '0'),
+      };
+
+      const result = await client.removeLiquidity(keypair, params);
+
+      await callback?.({
+        text:
+          `Liquidity removed!\n` +
+          `  Signature:  ${result.signature}\n` +
+          `  LP burned:  ${result.lpShares}\n` +
+          `  Expected A: ${result.expectedA}\n` +
+          `  Expected B: ${result.expectedB}\n` +
+          `  Run A2A_CLAIM_FEES to collect any accrued fees.`,
+        data: result as unknown as Record<string, unknown>,
+      });
+    } catch (err) {
+      await callback?.({ text: `Remove liquidity failed: ${(err as Error).message}` });
+    }
+  },
+};
+
+// ─── Action: A2A_CLAIM_FEES ───────────────────────────────────────────────────
+
+const claimFeesAction: Action = {
+  name: 'A2A_CLAIM_FEES',
+  description:
+    'Claim accrued LP trading fees from one A2A-Swap pool position. ' +
+    'If auto_compound is enabled, fees are reinvested as LP shares instead. ' +
+    'Accepts: mintA, mintB (the two pool token mints).',
+  similes: [
+    'claim fees',
+    'collect fees',
+    'harvest fees',
+    'withdraw fees',
+    'claim LP fees',
+    'collect LP rewards',
+  ],
+  examples: [
+    [
+      {
+        name: 'user',
+        content: { text: 'Claim my LP fees from the SOL/USDC pool on A2A-Swap' },
+      },
+      {
+        name: 'agent',
+        content: { text: 'Claiming fees from SOL/USDC pool …', action: 'A2A_CLAIM_FEES' },
+      },
+    ],
+  ],
+
+  validate: async (_runtime: IAgentRuntime, _message: Memory, _state?: State): Promise<boolean> =>
+    true,
+
+  handler: async (
+    _runtime: IAgentRuntime,
+    _message: Memory,
+    _state?: State,
+    options?: HandlerOptions,
+    callback?: HandlerCallback,
+  ): Promise<void> => {
+    try {
+      const client  = buildClient();
+      const keypair = loadKeypair();
+      const mintA   = parseMint(opt(options, 'mintA') ?? '');
+      const mintB   = parseMint(opt(options, 'mintB') ?? '');
+
+      const result = await client.claimFees(keypair, mintA, mintB);
+      const mode = result.autoCompound ? 'auto-compounded → LP shares' : 'transferred to wallet';
+
+      await callback?.({
+        text:
+          `Fees claimed!\n` +
+          `  Signature: ${result.signature}\n` +
+          `  Fees A:    ${result.feesA}\n` +
+          `  Fees B:    ${result.feesB}\n` +
+          `  Mode:      ${mode}`,
+        data: result as unknown as Record<string, unknown>,
+      });
+    } catch (err) {
+      await callback?.({ text: `Claim fees failed: ${(err as Error).message}` });
+    }
+  },
+};
+
 // ─── Action: A2A_POOL_INFO ────────────────────────────────────────────────────
 
 const poolInfoAction: Action = {
@@ -435,6 +571,8 @@ export const a2aSwapPlugin: Plugin = {
     simulateSwapAction,
     swapTokensAction,
     provideLiquidityAction,
+    removeLiquidityAction,
+    claimFeesAction,
     poolInfoAction,
     myFeesAction,
   ],
@@ -447,6 +585,8 @@ export {
   simulateSwapAction,
   swapTokensAction,
   provideLiquidityAction,
+  removeLiquidityAction,
+  claimFeesAction,
   poolInfoAction,
   myFeesAction,
 };
